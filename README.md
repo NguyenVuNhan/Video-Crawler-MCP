@@ -29,7 +29,7 @@ You need: a Gemini API key (https://aistudio.google.com), and your Synology DDNS
    - `MCP_SECRET`: a long random string (at least 24 characters). It is part of the connector URL, so treat it like a password.
    - `PUBLIC_BASE_URL`: `https://<name>.diskstation.me:<port>` (the public address you will set up below)
    - `ALLOWED_HOSTS`: `<name>.diskstation.me,<name>.diskstation.me:*`
-3. **Container Manager → Project → Create**, point it at the folder, use the existing `docker-compose.yml`. It pulls `ghcr.io/nguyenvunhan/video-crawler-mcp:latest` and starts on port 8080.
+3. **Container Manager → Project → Create**, point it at the folder, use the existing `docker-compose.yml`. It pulls `ghcr.io/nguyenvunhan/video-crawler-mcp:latest` (or the tag in `TRAVELVID_TAG`), starts on port 8080, and starts a small `watchtower` container that keeps it updated (see Updating).
 4. **Reverse proxy**: Control Panel → Login Portal → Advanced → Reverse Proxy → Create.
    - Source: `HTTPS`, hostname `<name>.diskstation.me`, port `<port>` (443 if free on your router, otherwise e.g. 8443). Keep DSM itself on 5001.
    - Destination: `HTTP`, `localhost`, `8080`.
@@ -58,7 +58,9 @@ Some Facebook and TikTok videos need a logged-in session. Export your browser co
 
 ## Updating
 
-- **App**: in Container Manager, pull the `latest` image again and restart the project (or `docker compose pull && docker compose up -d`).
+- **App (automatic)**: the compose project includes a `watchtower` service that checks GHCR every day at 04:00 (`WATCHTOWER_SCHEDULE`, 6-field cron, in `TZ`) and restarts `travelvid` on the new image, then removes the old one. It only touches containers labelled `com.centurylinklabs.watchtower.enable=true`, so your other containers on the NAS are left alone. It needs access to the Docker socket (`/var/run/docker.sock`), which gives it control over Docker on the NAS; remove the `watchtower` service if you prefer to update by hand.
+- **Which releases**: `TRAVELVID_TAG=latest` (default) follows version tags; `TRAVELVID_TAG=edge` follows every merge to `master`.
+- **App (manual)**: in Container Manager, pull the image again and restart the project (or `docker compose pull && docker compose up -d`).
 - **Downloader**: yt-dlp updates itself every time the container starts (`YTDLP_AUTO_UPDATE=nightly`, or `stable`, or `off`). When TikTok or Facebook downloads break, a restart usually fixes it.
 
 ## Settings
