@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "travelvid"
+version = "0.1.0"
+description = "Remote MCP server that extracts places, tips and screenshots from travel videos"
+requires-python = ">=3.12"
+dependencies = [
+  "mcp>=1.12",
+  "starlette",
+  "uvicorn",
+  "yt-dlp[default]",
+  "google-genai",
+  "opencv-python-headless",
+  "numpy",
+  "pydantic>=2",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "pytest-asyncio", "httpx"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+markers = ["live: hits real networks and APIs; needs TRAVELVID_LIVE=1"]
