@@ -1,0 +1,11 @@
+services:
+  travelvid:
+    image: ghcr.io/nguyenvunhan/video-crawler-mcp:latest
+    platform: linux/amd64
+    env_file: .env
+    volumes:
+      - ./data:/data
+      - ./config:/config
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
