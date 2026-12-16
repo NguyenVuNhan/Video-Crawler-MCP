@@ -69,6 +69,7 @@ Each is marked **(user)** if the user decided it, **(my call)** if the planner d
 | D9 | Frames stored on the NAS at full resolution (JPEG, quality ~90). Source video deleted after processing. Results cached by normalized URL so re-asking is instant and free. | my call |
 | D10 | Place names keep original spelling/diacritics; tips returned in caller-requested language (default: English) | my call |
 | D12 | If no clean frame exists for a place (e.g. burned-in overlays throughout), return the best available frame with a per-frame `quality_warning`; never silently drop the screenshot | my call |
+| D15 | Releases: GitHub Actions in the public repo `NguyenVuNhan/Video-Crawler-MCP` builds a `linux/amd64` image and publishes it to GHCR as `ghcr.io/nguyenvunhan/video-crawler-mcp`. A `vX.Y.Z` git tag publishes `X.Y.Z`, `X.Y` and `latest`; each push to `master` publishes `edge`. Tests must pass before publishing. The package is public so the NAS pulls without logging in. | user (GitHub release), my call (registry, tags, triggers) |
 | D11 | Never invent a name. If Gemini cannot support a name from audio or screen, it is returned with `confidence: "low"` and an explanation, or omitted as a place and kept as a note | my call (from user's anti-goal) |
 
 ## 6. How it works
@@ -135,7 +136,8 @@ Expected processing for a <5 min clip is tens of seconds (download + Gemini). Th
 
 ## 7. Deployment on the DS224+
 
-- One Docker image (x86_64) with Python, ffmpeg and yt-dlp; `docker-compose.yml` for Container Manager.
+- One Docker image (x86_64) with Python, ffmpeg and yt-dlp, published to GHCR (D15); `docker-compose.yml` for Container Manager pulls `ghcr.io/nguyenvunhan/video-crawler-mcp:latest`.
+- The repo is public: no hostname, secret, API key or cookies may ever be committed or baked into the image.
 - Volumes: `/data` (frames, results cache, SQLite or JSON index), `/config` (settings, optional `cookies.txt` in Netscape format).
 - Settings via env/config: `GEMINI_API_KEY`, `GEMINI_MODEL` (default: a current Flash model, configurable), `MCP_SECRET`, `PUBLIC_BASE_URL`, `MAPS_CHECK_DEFAULT=false`, `MAX_VIDEO_MINUTES=15`, `DEFAULT_FRAMES_PER_PLACE=3`, retention days for frames (default: keep forever).
 - **yt-dlp freshness:** update yt-dlp at container start (nightly channel, configurable) so breakages are fixed by a restart, not a rebuild.

@@ -2,11 +2,11 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** A self-hosted remote MCP server that turns a pasted travel-video URL into places, tips and sharp screenshots for the Claude mobile app.
+**Goal:** A self-hosted remote MCP server that turns a pasted travel-video URL into places, tips and sharp screenshots for the Claude mobile app, released as a container on GHCR.
 
-**Architecture:** One Python package (`travelvid`) with small single-purpose modules: URL normalization → yt-dlp download → Gemini video analysis → OpenCV frame picking → optional Gemini Maps check → JSON/frames store. A `Pipeline` composes them behind injectable interfaces so every stage is testable with fakes. A Starlette app mounts the MCP Streamable HTTP endpoint and a frame-file route under a secret path; it ships as one Docker container for a Synology DS224+.
+**Architecture:** One Python package (`travelvid`) with small single-purpose modules: URL normalization → yt-dlp download → Gemini video analysis → OpenCV frame picking → optional Gemini Maps check → JSON/frames store. A `Pipeline` composes them behind injectable interfaces so every stage is testable with fakes. A Starlette app mounts the MCP Streamable HTTP endpoint and a frame-file route under a secret path; it ships as one Docker container for a Synology DS224+, built and published to GHCR by GitHub Actions.
 
-**Tech Stack:** Python 3.12, `mcp` (official Python SDK; `MCPServer`, called `FastMCP` in v1 — use whichever the installed major version exposes, same decorator API), `starlette` + `uvicorn`, `yt-dlp`, `google-genai`, `opencv-python-headless`, `numpy`, `pydantic` v2, `pytest`, `pytest-asyncio`. ffmpeg (system) only for yt-dlp stream merging.
+**Tech Stack:** Python 3.12, `mcp` (official Python SDK; `MCPServer`, called `FastMCP` in v1 — use whichever the installed major version exposes, same decorator API), `starlette` + `uvicorn`, `yt-dlp`, `google-genai`, `opencv-python-headless`, `numpy`, `pydantic` v2, `pytest`, `pytest-asyncio`. ffmpeg (system) only for yt-dlp stream merging. GitHub Actions: `actions/checkout@v5`, `actions/setup-python@v6`, `docker/setup-buildx-action@v4`, `docker/login-action@v4`, `docker/metadata-action@v6`, `docker/build-push-action@v7` (confirm each is the current major when writing).
 
 **Spec:** `docs/superpowers/specs/2026-12-16-travel-video-extractor-design.md`
 
@@ -21,6 +21,7 @@
 - Config defaults: `MAPS_CHECK_DEFAULT=false`, `MAX_VIDEO_MINUTES=15`, `DEFAULT_FRAMES_PER_PLACE=3` (allowed 1–5), `FRAME_WINDOW_S=1.5`, `MAX_DOWNLOAD_HEIGHT=1080`, `INLINE_IMAGE_MAX_EDGE=1024`, `JPEG_QUALITY=90`, `FRAME_RETENTION_DAYS=0` (keep forever), `GEMINI_MODEL=gemini-flash-latest` (confirm current Flash id at https://ai.google.dev/gemini-api/docs/pricing; it must support video input and Maps grounding).
 - Error messages are user-readable sentences naming the platform; never return a partial result presented as complete.
 - Photo slideshows / image posts → error code `unsupported_post_type`.
+- The GitHub repo `NguyenVuNhan/Video-Crawler-MCP` is **public**, default branch `master`. Image: `ghcr.io/nguyenvunhan/video-crawler-mcp` (lowercase), `linux/amd64` only. Nothing secret in the repo, the image, or workflow logs; `.env`, `data/`, `config/` are git-ignored and `.dockerignore`d.
 
 ## Review Focus
 
@@ -346,7 +347,7 @@ async def test_extract_error_is_tool_error(session_failing): r = await session.c
 ### Task 9: Docker packaging, live smoke tests, setup guide
 
 **Files:**
-- Create: `Dockerfile`, `docker/entrypoint.sh`, `docker-compose.yml`, `README.md`, `tests/test_live.py`
+- Create: `Dockerfile`, `.dockerignore` (`.git`, `.env`, `data/`, `config/`, `tests/`, `docs/`), `docker/entrypoint.sh`, `docker-compose.yml`, `README.md`, `tests/test_live.py`
 - Test: `tests/test_live.py` (marker `live`, skipped unless `TRAVELVID_LIVE=1`)
 
 **Interfaces:**
@@ -354,7 +355,7 @@ async def test_extract_error_is_tool_error(session_failing): r = await session.c
 - Produces:
   - `Dockerfile`: `python:3.12-slim`, `apt-get install ffmpeg`, non-root user `app` (uid 1026 default, overridable build arg), `pip install .`, `ENTRYPOINT ["/entrypoint.sh"]`, `EXPOSE 8080`, `HEALTHCHECK` on `/healthz`.
   - `entrypoint.sh`: if `YTDLP_AUTO_UPDATE` (default `nightly`) is not `off`, run `pip install --no-cache-dir -U --pre "yt-dlp[default]"` (for `nightly`) or `-U "yt-dlp[default]"` (for `stable`); continue on failure with a logged warning; then `exec python -m travelvid`.
-  - `docker-compose.yml`: one service `travelvid`, `env_file: .env`, volumes `./data:/data`, `./config:/config`, port `8080:8080`, `restart: unless-stopped`, platform `linux/amd64`.
+  - `docker-compose.yml`: one service `travelvid`, `image: ghcr.io/nguyenvunhan/video-crawler-mcp:latest`, `env_file: .env`, volumes `./data:/data`, `./config:/config`, port `8080:8080`, `restart: unless-stopped`, platform `linux/amd64`.
   - `README.md` sections: what it does; DS224+ setup with Container Manager (project from compose); DSM reverse-proxy rule (Control Panel → Login Portal → Advanced → Reverse Proxy: source `HTTPS <name>.diskstation.me:<port>` → destination `HTTP localhost:8080`; custom header WebSocket not needed; raise proxy read timeout to 300 s); certificate assignment; router forwarding of `<port>`; keep DSM on 5001; adding the custom connector on claude.ai (Settings → Connectors → Add custom connector → URL `https://<name>.diskstation.me:<port>/mcp/<secret>/`), then using it in the phone app; exporting `cookies.txt` (Netscape format) into `config/`; free-tier note ("Google may use content sent on the free tier to improve its products"); updating yt-dlp = restart container; Gemini app bonus (add at gemini.google.com → Settings → Connected apps → custom app; may be limited by region/language/account; OAuth may be required — unsupported for now); troubleshooting table for every `ExtractError` code.
 
 - [ ] **Step 1: Write the live smoke tests**
@@ -372,7 +373,38 @@ async def test_live_extract(env_var, real_pipeline): url = os.environ.get(env_va
 
 ---
 
+### Task 10: CI and container release to GHCR
+
+**Files:**
+- Create: `.github/workflows/ci.yml`, `.github/workflows/release.yml`
+- Modify: `Dockerfile` (OCI labels), `README.md` (install from GHCR, how to release)
+
+**Interfaces:**
+- Consumes: `pip install -e ".[dev]"`, `python -m pytest`, `Dockerfile` from Task 9.
+- Produces:
+  - `ci.yml`: on `pull_request` and `push` to `master`; `ubuntu-latest`; Python 3.12; install `ffmpeg`; `pip install -e ".[dev]"`; `python -m pytest -v` (live tests stay skipped: no `TRAVELVID_LIVE`). Permissions `contents: read`.
+  - `release.yml`: on `push` of tags `v*` and of branch `master`. Job `test` = same steps as CI (reuse via `workflow_call` from `ci.yml`, or duplicate the steps: implementer's choice). Job `image` with `needs: test`, permissions `contents: read`, `packages: write`; login to `ghcr.io` with `${{ github.actor }}` / `${{ secrets.GITHUB_TOKEN }}`; metadata-action `images: ghcr.io/nguyenvunhan/video-crawler-mcp`, tags:
+    ```yaml
+    type=semver,pattern={{version}}
+    type=semver,pattern={{major}}.{{minor}}
+    type=raw,value=edge,enable={{is_default_branch}}
+    type=sha
+    ```
+    (`latest` comes automatically from the semver rules on a tag push; `flavor: latest=auto`.) build-push-action with `platforms: linux/amd64`, `push: true`, the meta tags and labels, `cache-from: type=gha`, `cache-to: type=gha,mode=max`.
+  - `Dockerfile` labels: `org.opencontainers.image.source=https://github.com/NguyenVuNhan/Video-Crawler-MCP` (links the package to the repo), `org.opencontainers.image.description`, `org.opencontainers.image.licenses` only if a LICENSE exists.
+  - README: "Install" section using `docker compose pull && docker compose up -d` (Container Manager: Project → Build → pulls the image); "Updating" (pull `latest` again; yt-dlp also self-updates on restart); "Releasing" (`git tag v0.1.0 && git push origin v0.1.0`).
+
+- [ ] **Step 1: Lint the workflows** — `pip install actionlint-py && actionlint` (or the actionlint binary). Expected: no errors. If unavailable, say so.
+- [ ] **Step 2: Write** `ci.yml`, `release.yml`, Dockerfile labels and README sections per Interfaces.
+- [ ] **Step 3: Verify locally** — `actionlint` passes; `docker build -t travelvid .` still succeeds and `docker inspect travelvid --format '{{ index .Config.Labels "org.opencontainers.image.source" }}'` prints the repo URL.
+- [ ] **Step 4: Commit** — `git commit -m "ci: test workflow and GHCR release"`
+
+---
+
 ## After the plan (planner, not an implementer task)
+
+- Push the branch, open a PR to `master`, confirm `ci.yml` is green; merge; confirm `release.yml` publishes `edge`.
+- Tag `v0.1.0`; confirm GHCR shows `0.1.0`, `0.1`, `latest`. One-time: in the package settings on GitHub, set visibility to **Public** if it isn't already, then verify `docker logout ghcr.io; docker pull ghcr.io/nguyenvunhan/video-crawler-mcp:latest` works without credentials.
 
 - Run `TRAVELVID_LIVE=1` smoke tests with one Vietnamese TikTok and one English YouTube Short.
 - Deploy on the DS224+, set up reverse proxy + port forward, add the claude.ai connector, and run the spec's manual phone acceptance: names correct, screenshots sharp, links open, inline images shown or not (record which).
