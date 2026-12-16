@@ -21,3 +21,19 @@ Title: {title}
 Uploader: {uploader}
 Description: {description}
 """
+
+MAPS_PROMPT = """\
+Find the following place on Google Maps using the Google Maps tool.
+Place name: {name}
+Location hint: {location_hint}
+Category: {category}
+
+Rules:
+- Never invent a place or guess details that are not grounded in Google Maps.
+- Use status "verified" only when a single matching place is found on Google Maps.
+- Use status "ambiguous" when multiple plausible matches exist on Google Maps.
+- Use status "not_found" when no matching place exists on Google Maps, and set unknown fields to null.
+- Keep original spelling and diacritics for canonical_name.
+- Answer with exactly one line of JSON and no extra text:
+{{"status": "verified"|"ambiguous"|"not_found", "canonical_name": str|null, "address": str|null, "rating": number|null}}
+"""

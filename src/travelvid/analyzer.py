@@ -10,6 +10,7 @@ from google import genai
 from google.genai import errors, types
 from pydantic import ValidationError
 
+from travelvid import retry
 from travelvid.config import Settings
 from travelvid.downloader import DownloadedVideo
 from travelvid.errors import ExtractError
@@ -114,22 +115,19 @@ class GeminiAnalyzer:
             response_schema=VideoAnalysis,
             temperature=0.2,
         )
-        for attempt in range(len(RATE_LIMIT_RETRY_DELAYS) + 1):
-            try:
-                return client.models.generate_content(
+        try:
+            return retry.with_rate_limit_retry(
+                lambda: client.models.generate_content(
                     model=self._settings.gemini_model,
                     contents=[uploaded, prompt],
                     config=config,
-                )
-            except errors.APIError as exc:
-                if _is_rate_limit_error(exc):
-                    if attempt < len(RATE_LIMIT_RETRY_DELAYS):
-                        self._sleep(RATE_LIMIT_RETRY_DELAYS[attempt])
-                        continue
-                    raise ExtractError("gemini_rate_limited", RATE_LIMIT_MESSAGE) from exc
-                raise ExtractError("gemini_failed", _format_api_error(exc)) from exc
-
-        raise ExtractError("gemini_rate_limited", RATE_LIMIT_MESSAGE)  # pragma: no cover
+                ),
+                self._sleep,
+            )
+        except errors.APIError as exc:
+            if retry.is_rate_limit_error(exc):
+                raise ExtractError("gemini_rate_limited", RATE_LIMIT_MESSAGE) from exc
+            raise ExtractError("gemini_failed", _format_api_error(exc)) from exc
 
     def _parse_response(self, response: object) -> VideoAnalysis:
         """Extract VideoAnalysis from response.parsed or fallback to response.text."""
