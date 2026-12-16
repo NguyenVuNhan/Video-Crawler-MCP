@@ -19,7 +19,6 @@ from travelvid.prompts import ANALYZE_PROMPT
 
 POLL_INTERVAL_S = 2.0
 POLL_TIMEOUT_S = 120.0
-RATE_LIMIT_RETRY_DELAYS = (5, 15)
 RATE_LIMIT_MESSAGE = "Gemini free-tier limit reached, try again in a minute."
 LOW_CONFIDENCE_DEFAULT_NOTE = "Name not clearly heard or shown; please double-check."
 
@@ -41,13 +40,6 @@ def _state_name(state: object) -> str:
         text = text.rsplit(".", 1)[-1]
     return text
 
-
-def _is_rate_limit_error(exc: errors.APIError) -> bool:
-    """Return True if the APIError represents HTTP 429 or RESOURCE_EXHAUSTED."""
-    return (
-        getattr(exc, "code", None) == 429
-        or str(getattr(exc, "status", "") or "").upper() == "RESOURCE_EXHAUSTED"
-    )
 
 
 def _format_api_error(exc: errors.APIError) -> str:
@@ -190,7 +182,7 @@ class GeminiAnalyzer:
                 uploaded = client.files.upload(file=video.path)
                 active_file = self._wait_for_active(client, uploaded)
             except errors.APIError as exc:
-                if _is_rate_limit_error(exc):
+                if retry.is_rate_limit_error(exc):
                     raise ExtractError("gemini_rate_limited", RATE_LIMIT_MESSAGE) from exc
                 raise ExtractError("gemini_failed", _format_api_error(exc)) from exc
 
