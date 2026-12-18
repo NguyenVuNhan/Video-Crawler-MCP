@@ -1,11 +1,44 @@
 services:
   travelvid:
-    image: ghcr.io/nguyenvunhan/video-crawler-mcp:latest
+    # TRAVELVID_TAG in .env: "latest" (tagged releases, default) or "edge" (every merge to master)
+    image: ghcr.io/nguyenvunhan/video-crawler-mcp:${TRAVELVID_TAG:-latest}
     platform: linux/amd64
     env_file: .env
     volumes:
       - ./data:/data
       - ./config:/config
+    # Optional, LAN only: lets you check http://<nas-ip>:8080/healthz.
+    # Public access goes through the cloudflared tunnel below, not this port.
     ports:
       - "8080:8080"
+    restart: unless-stopped
+    labels:
+      # Only containers with this label are updated by the watchtower service below
+      - com.centurylinklabs.watchtower.enable=true
+
+  # Cloudflare Tunnel: publishes travelvid on your own domain over HTTPS
+  # with no router port forwarding and no DSM reverse proxy.
+  # In the tunnel's Public Hostname, set the service to http://travelvid:8080
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?set CLOUDFLARE_TUNNEL_TOKEN in .env}
+    depends_on:
+      - travelvid
+    restart: unless-stopped
+    labels:
+      - com.centurylinklabs.watchtower.enable=true
+
+  # Checks GHCR on a schedule and restarts travelvid when a new image is published.
+  # Maintained fork of the archived containrrr/watchtower.
+  watchtower:
+    image: nickfedor/watchtower:1.25.1
+    environment:
+      TZ: ${TZ:-UTC}
+      WATCHTOWER_LABEL_ENABLE: "true"
+      WATCHTOWER_SCHEDULE: ${WATCHTOWER_SCHEDULE:-0 0 4 * * *}
+      WATCHTOWER_CLEANUP: "true"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
     restart: unless-stopped
