@@ -72,7 +72,8 @@ All settings are environment variables in `.env`; see `.env.example` for the ful
 
 | Variable | Default | Meaning |
 |----------|---------|---------|
-| `GEMINI_MODEL` | `gemini-3.7-flash` | Model used for video analysis and Maps checks |
+| `GEMINI_MODEL` | `gemini-3.8-flash` | Model used for video analysis and Maps checks |
+| `GEMINI_FALLBACK_MODEL` | `gemini-3.5-flash-lite` | Used when the main model is still overloaded after two retries, or no longer exists. Faster but less detailed. Empty disables it. |
 | `MAPS_CHECK_DEFAULT` | `false` | Run the Maps check unless the request says otherwise |
 | `DEFAULT_FRAMES_PER_PLACE` | `3` | Screenshots per place (1–5) |
 | `MAX_VIDEO_MINUTES` | `15` | Longer videos are refused |
@@ -94,7 +95,7 @@ On the Gemini **free tier** there are tight rate limits (you will see "Gemini fr
 | `video_too_long` | Raise `MAX_VIDEO_MINUTES` or use a shorter clip. |
 | `gemini_rate_limited` | Free-tier limit; wait a minute. |
 | `gemini_blocked` | Gemini refused or returned nothing for this video. |
-| `gemini_failed` | Gemini error; check the API key and model name, then retry. |
+| `gemini_failed` | Gemini error; check the API key and model name, then retry. "Gemini is overloaded" means both models were busy; wait a few minutes. |
 | `not_found` | Extract the video first. |
 | `/healthz` gives "connection reset" | `PORT` in `.env` doesn't match the right side of `ports` (should be `8080`), or the container is restarting; check its log. |
 | Connector can't connect, HTTP 421 | `ALLOWED_HOSTS` doesn't match the hostname in the URL. |
