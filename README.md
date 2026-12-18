@@ -21,41 +21,32 @@ Only videos are supported. Photo slideshows and image albums return a clear "uns
 
 ## Install on a Synology DS224+
 
-You need: a Gemini API key (https://aistudio.google.com), a free Cloudflare account, and a domain whose DNS is on Cloudflare (Cloudflare Registrar sells domains at cost, about $10/year). The examples use `travelvid.example.com`.
+You need: a Gemini API key (https://aistudio.google.com) and your Synology DDNS hostname (`<name>.diskstation.me`). Synology DDNS answers for any subdomain, so the app gets its own address, `travelvid.<name>.diskstation.me`, on the normal HTTPS port.
 
-The app is published through a **Cloudflare Tunnel**: the `cloudflared` container dials out to Cloudflare, so you need no router port forwarding, no DSM reverse proxy and no certificate setup.
-
-1. **Create the tunnel**: Cloudflare dashboard → Zero Trust → Networks → Tunnels → Create a tunnel → Cloudflared. Name it (e.g. `nas`) and copy the **token** from the install command (the long string after `--token`). Skip the "install connector" step; the compose project runs it.
-2. **Add a public hostname** to the tunnel: subdomain `travelvid`, domain `example.com`, service type `HTTP`, URL `travelvid:8080`. Cloudflare creates the DNS record for you.
-3. **Create a folder** on the NAS, e.g. `/volume1/docker/travelvid`, with sub-folders `data` and `config`.
-4. **Copy** `docker-compose.yml` and `.env.example` from this repo into it. Rename `.env.example` to `.env` and fill in:
+1. **Create a folder** on the NAS, e.g. `/volume1/docker/travelvid`, with sub-folders `data` and `config`.
+2. **Copy** `docker-compose.yml` and `.env.example` from this repo into it. Rename `.env.example` to `.env` and fill in:
    - `GEMINI_API_KEY`
-   - `MCP_SECRET`: a long random string (at least 24 characters). It is part of the connector URL, so treat it like a password.
-   - `PUBLIC_BASE_URL`: `https://travelvid.example.com`
-   - `ALLOWED_HOSTS`: `travelvid.example.com`
-   - `CLOUDFLARE_TUNNEL_TOKEN`: the token from step 1. Treat it like a password.
-5. **Container Manager → Project → Create**, point it at the folder, use the existing `docker-compose.yml`. It starts `travelvid`, `cloudflared` and a small `watchtower` container that keeps them updated (see Updating).
-6. Check: in Zero Trust the tunnel shows **Healthy**, and `https://travelvid.example.com/healthz` shows `ok` from your phone.
+   - `MCP_SECRET`: a long random string of letters and digits (at least 24). It is part of the connector URL, so treat it like a password; avoid symbols such as `%`, `<` or `^`, which break in URLs.
+   - `PUBLIC_BASE_URL`: `https://travelvid.<name>.diskstation.me`
+   - `ALLOWED_HOSTS`: `travelvid.<name>.diskstation.me`
+   - Leave `PORT=8080`. To use another NAS port, change only the left side of `ports` in `docker-compose.yml` (e.g. `"9000:8080"`).
+3. **Container Manager → Project → Create**, point it at the folder, use the existing `docker-compose.yml`. It pulls `ghcr.io/nguyenvunhan/video-crawler-mcp:latest` (or the tag in `TRAVELVID_TAG`) and starts a small `watchtower` container that keeps it updated (see Updating). Check `http://<nas-ip>:8080/healthz` shows `ok`.
+4. **Reverse proxy**: Control Panel → Login Portal → Advanced → Reverse Proxy → Create.
+   - Source: `HTTPS`, hostname `travelvid.<name>.diskstation.me`, port `443`.
+   - Destination: `HTTP`, `localhost`, `8080` (the left side of `ports`).
+   - Under Advanced Settings, raise the proxy timeouts to 300 seconds.
+5. **Certificate**: Control Panel → Security → Certificate → Add → Let's Encrypt for `travelvid.<name>.diskstation.me`, then under Settings assign it to the new reverse-proxy entry.
+6. **Router**: forward TCP `443` (and `80`, needed for Let's Encrypt renewal) to the NAS.
+7. Check from your phone on mobile data: `https://travelvid.<name>.diskstation.me/healthz` should show `ok`.
 
-Cloudflare ends any single request after about 100 seconds. Short clips take well under that, but a long video can time out.
-
-<details>
-<summary>Alternative: Synology DDNS + DSM reverse proxy (no Cloudflare)</summary>
-
-Remove the `cloudflared` service from `docker-compose.yml`, then:
-
-1. Set `PUBLIC_BASE_URL=https://<name>.diskstation.me:<port>` and `ALLOWED_HOSTS=<name>.diskstation.me,<name>.diskstation.me:*`.
-2. Control Panel → Login Portal → Advanced → Reverse Proxy → Create. Source `HTTPS`, hostname `<name>.diskstation.me`, port `<port>`; destination `HTTP`, `localhost`, `8080`. Raise the proxy timeouts to 300 seconds.
-3. Control Panel → Security → Certificate → Settings: assign your Let's Encrypt certificate to the new entry.
-4. Forward TCP `<port>` on your router to the NAS.
-</details>
+**Memory**: the compose file caps the app at 768 MB (`mem_limit`). A 3-minute 1080p clip peaked at about 275 MB in testing. If RAM is very tight, lower `MAX_DOWNLOAD_HEIGHT` to `720`; screenshots get a little less sharp. The app needs no GPU: video understanding runs on Google's servers.
 
 ## Connect it to Claude
 
 On claude.ai (web, once): **Settings → Connectors → Add custom connector**, URL:
 
 ```
-https://travelvid.example.com/mcp/<MCP_SECRET>/
+https://travelvid.<name>.diskstation.me/mcp/<MCP_SECRET>/
 ```
 
 It then works in the Claude mobile app too. Paste a video link and ask, for example, "What places and tips are in this video?" or "Check these on Maps".
@@ -81,7 +72,7 @@ All settings are environment variables in `.env`; see `.env.example` for the ful
 
 | Variable | Default | Meaning |
 |----------|---------|---------|
-| `GEMINI_MODEL` | `gemini-flash-latest` | Model used for video analysis and Maps checks |
+| `GEMINI_MODEL` | `gemini-3.7-flash` | Model used for video analysis and Maps checks |
 | `MAPS_CHECK_DEFAULT` | `false` | Run the Maps check unless the request says otherwise |
 | `DEFAULT_FRAMES_PER_PLACE` | `3` | Screenshots per place (1–5) |
 | `MAX_VIDEO_MINUTES` | `15` | Longer videos are refused |
@@ -105,8 +96,7 @@ On the Gemini **free tier** there are tight rate limits (you will see "Gemini fr
 | `gemini_blocked` | Gemini refused or returned nothing for this video. |
 | `gemini_failed` | Gemini error; check the API key and model name, then retry. |
 | `not_found` | Extract the video first. |
-| Tunnel shows Down / Inactive | Check the `cloudflared` container log; the token in `.env` is wrong or missing. |
-| HTTP 502 / Bad gateway from Cloudflare | The tunnel's public hostname must point to `http://travelvid:8080`, and the `travelvid` container must be running (check its log). |
+| `/healthz` gives "connection reset" | `PORT` in `.env` doesn't match the right side of `ports` (should be `8080`), or the container is restarting; check its log. |
 | Connector can't connect, HTTP 421 | `ALLOWED_HOSTS` doesn't match the hostname in the URL. |
 | Connector can't connect, HTTP 404 | The secret in the URL doesn't match `MCP_SECRET`, or the trailing `/` is missing. |
 

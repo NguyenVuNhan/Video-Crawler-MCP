@@ -7,27 +7,14 @@ services:
     volumes:
       - ./data:/data
       - ./config:/config
-    # Optional, LAN only: lets you check http://<nas-ip>:8080/healthz.
-    # Public access goes through the cloudflared tunnel below, not this port.
+    # "<nas-port>:8080". The right side must equal PORT in .env (default 8080).
     ports:
       - "8080:8080"
+    # Hard RAM cap. A 3-minute 1080p clip peaked at ~275 MiB in testing.
+    mem_limit: 768m
     restart: unless-stopped
     labels:
       # Only containers with this label are updated by the watchtower service below
-      - com.centurylinklabs.watchtower.enable=true
-
-  # Cloudflare Tunnel: publishes travelvid on your own domain over HTTPS
-  # with no router port forwarding and no DSM reverse proxy.
-  # In the tunnel's Public Hostname, set the service to http://travelvid:8080
-  cloudflared:
-    image: cloudflare/cloudflared:latest
-    command: tunnel --no-autoupdate run
-    environment:
-      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?set CLOUDFLARE_TUNNEL_TOKEN in .env}
-    depends_on:
-      - travelvid
-    restart: unless-stopped
-    labels:
       - com.centurylinklabs.watchtower.enable=true
 
   # Checks GHCR on a schedule and restarts travelvid when a new image is published.
@@ -41,4 +28,5 @@ services:
       WATCHTOWER_CLEANUP: "true"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
+    mem_limit: 128m
     restart: unless-stopped

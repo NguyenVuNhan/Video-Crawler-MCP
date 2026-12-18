@@ -13,7 +13,7 @@ class Settings(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     gemini_api_key: str
-    gemini_model: str = "gemini-flash-latest"
+    gemini_model: str = "gemini-3.7-flash"
     mcp_secret: str
     public_base_url: str
     allowed_hosts: list[str]

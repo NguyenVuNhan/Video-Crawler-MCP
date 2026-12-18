@@ -31,7 +31,7 @@ def test_defaults_applied():
         s.jpeg_quality,
         s.frame_retention_days,
     ) == (False, 15, 3, 1.5, 1080, 1024, 90, 0)
-    assert s.gemini_model == "gemini-flash-latest"
+    assert s.gemini_model == "gemini-3.7-flash"
     assert s.data_dir == Path("/data")
     assert s.config_dir == Path("/config")
     assert s.port == 8080
