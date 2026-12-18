@@ -14,7 +14,7 @@ from google.genai import types
 from travelvid.config import Settings
 from travelvid.models import MapsInfo, MapsStatus
 from travelvid.prompts import MAPS_PROMPT
-from travelvid.retry import is_rate_limit_error, with_rate_limit_retry
+from travelvid.retry import is_rate_limit_error, with_model_fallback
 
 UNREADABLE_NOTE = "Maps check returned an unreadable answer."
 RATE_LIMIT_NOTE = "Google Maps check limit reached."
@@ -114,9 +114,10 @@ class GeminiMapsVerifier:
         )
         try:
             client = self._get_client()
-            response = with_rate_limit_retry(
-                lambda: client.models.generate_content(
-                    model=self._settings.gemini_model,
+            response = with_model_fallback(
+                self._settings.gemini_models,
+                lambda model: client.models.generate_content(
+                    model=model,
                     contents=prompt,
                     config=config,
                 ),

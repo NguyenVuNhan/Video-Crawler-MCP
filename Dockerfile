@@ -11,6 +11,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 LABEL org.opencontainers.image.source="https://github.com/NguyenVuNhan/Video-Crawler-MCP" \
       org.opencontainers.image.description="Remote MCP server that extracts places, tips and screenshots from travel videos"
 
+# yt-dlp needs a JavaScript runtime to see all YouTube formats
+COPY --from=denoland/deno:bin-2.9.9 /deno /usr/local/bin/deno
+
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ffmpeg curl \
  && rm -rf /var/lib/apt/lists/*

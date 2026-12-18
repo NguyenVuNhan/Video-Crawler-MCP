@@ -13,7 +13,8 @@ class Settings(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     gemini_api_key: str
-    gemini_model: str = "gemini-flash-latest"
+    gemini_model: str = "gemini-3.8-flash"
+    gemini_fallback_model: str | None = "gemini-3.5-flash-lite"
     mcp_secret: str
     public_base_url: str
     allowed_hosts: list[str]
@@ -45,6 +46,12 @@ class Settings(BaseModel):
             raise ValueError("GEMINI_MODEL must not be empty")
         return stripped
 
+    @field_validator("gemini_fallback_model")
+    @classmethod
+    def _validate_gemini_fallback_model(cls, v: str | None) -> str | None:
+        stripped = (v or "").strip()
+        return stripped or None
+
     @field_validator("mcp_secret")
     @classmethod
     def _validate_mcp_secret(cls, v: str) -> str:
@@ -68,6 +75,14 @@ class Settings(BaseModel):
         if not hosts:
             raise ValueError("ALLOWED_HOSTS must contain at least one host")
         return hosts
+
+    @property
+    def gemini_models(self) -> list[str]:
+        """Primary model, then the fallback model if set and different."""
+        models = [self.gemini_model]
+        if self.gemini_fallback_model and self.gemini_fallback_model != self.gemini_model:
+            models.append(self.gemini_fallback_model)
+        return models
 
     @property
     def cookies_path(self) -> Path | None:

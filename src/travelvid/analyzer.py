@@ -20,6 +20,7 @@ from travelvid.prompts import ANALYZE_PROMPT
 POLL_INTERVAL_S = 2.0
 POLL_TIMEOUT_S = 120.0
 RATE_LIMIT_MESSAGE = "Gemini free-tier limit reached, try again in a minute."
+OVERLOADED_MESSAGE = "Gemini is overloaded right now, try again in a few minutes."
 LOW_CONFIDENCE_DEFAULT_NOTE = "Name not clearly heard or shown; please double-check."
 
 
@@ -101,16 +102,17 @@ class GeminiAnalyzer:
     def _generate_with_retry(
         self, client: genai.Client, uploaded: object, prompt: str
     ) -> object:
-        """Call generate_content with 429 retries (5s then 15s)."""
+        """Call generate_content with retries, falling back to the next model on overload."""
         config = types.GenerateContentConfig(
             response_mime_type="application/json",
             response_schema=VideoAnalysis,
             temperature=0.2,
         )
         try:
-            return retry.with_rate_limit_retry(
-                lambda: client.models.generate_content(
-                    model=self._settings.gemini_model,
+            return retry.with_model_fallback(
+                self._settings.gemini_models,
+                lambda model: client.models.generate_content(
+                    model=model,
                     contents=[uploaded, prompt],
                     config=config,
                 ),
@@ -119,6 +121,8 @@ class GeminiAnalyzer:
         except errors.APIError as exc:
             if retry.is_rate_limit_error(exc):
                 raise ExtractError("gemini_rate_limited", RATE_LIMIT_MESSAGE) from exc
+            if retry.is_unavailable_error(exc):
+                raise ExtractError("gemini_failed", OVERLOADED_MESSAGE) from exc
             raise ExtractError("gemini_failed", _format_api_error(exc)) from exc
 
     def _parse_response(self, response: object) -> VideoAnalysis:
